@@ -1,7 +1,8 @@
 name: Skua
 
-# Skua Bash's awk (RusticStack/skua-goawk, branch `skua`): build and test on Windows, the only
-# platform Skua ships. Upstream's tests.yml runs only for `master` (the upstream mirror).
+# Skua Bash's awk (RusticStack/skua-goawk, branch `skua`): build and test on Windows, and build,
+# test against gawk and package on Linux and macOS. Upstream's tests.yml runs only for `master`
+# (the upstream mirror).
 
 on:
   push:
@@ -49,3 +50,59 @@ jobs:
           gawk --version | Select-Object -First 1
           go test ./interp -args -awk=
           go test . ./internal/... ./lexer ./parser
+
+  unix:
+    # Linux and macOS: every package's tests compare with a real gawk here (no command-line
+    # mangling off Windows), then the release tarball (scripts/package-unix.sh), kept as a
+    # workflow artifact.
+    name: "Build, test and package (${{ matrix.target }})"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: blacksmith-4vcpu-ubuntu-2404
+            target: x86_64-unknown-linux-gnu
+          - os: macos-15
+            target: aarch64-apple-darwin
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27'
+          cache: true
+
+      - name: Install gawk
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            brew install gawk
+          elif ! command -v gawk >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq gawk
+          fi
+          gawk --version | head -1
+
+      - name: Build
+        run: |
+          go vet ./...
+          go build -trimpath -ldflags "-s -w" -o awk .
+
+      - name: Test
+        run: go test ./...
+
+      - name: Package
+        run: scripts/package-unix.sh --target ${{ matrix.target }} --out dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skua-goawk-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          if-no-files-found: error

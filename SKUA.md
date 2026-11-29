@@ -26,4 +26,12 @@ Goal: behave like Git Bash's gawk for the awk that coding agents and scripts wri
 | gawk functions: `match(s, re, arr)`, `gensub`, `asort`, `asorti`, `strftime`, `systime` | `lexer`, `parser`, `internal/resolver`, `internal/compiler`, `interp/skua_gawk.go` |
 
 Tests: `go test ./interp -args -awk=` and `go test . ./internal/... ./lexer ./parser` (with
-Git for Windows' `usr\bin` on PATH for gawk). CI: `.github/workflows/skua.yml`.
+Git for Windows' `usr\bin` on PATH for gawk) on Windows.
+
+Linux and macOS (`x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`): the Windows-only changes
+(`/dev/null` to `NUL`, MSYS paths) do not apply, everything else does. Tests: `go test ./...`
+with gawk on PATH. `scripts/package-unix.sh --target <triple> --out <dir> [--version <v>]`
+writes `skua-goawk-<version>-<target>.tar.gz` (`awk`, `LICENSE.txt`, `THIRD-PARTY.txt` with the
+Go standard library's license, `SHA256SUMS`) and its `.sha256`.
+
+CI: `.github/workflows/skua.yml` (Windows, Linux, macOS).
