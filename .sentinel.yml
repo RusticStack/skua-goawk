@@ -1,0 +1,50 @@
+schema: 1
+on:
+  push: { branches: [skua] }
+  pull_request: { branches: [skua] }
+  manual: true
+concurrency: { group: "${{ event.key }}", cancel_in_progress: true }
+jobs:
+  linux:
+    image: "golang:1.27"
+    runs_on: { labels: [egress] }
+    env:
+      HOME: /tmp
+      GOPATH: /tmp/go
+      GOMODCACHE: /cache/modules
+      GOCACHE: /cache/build
+      PATH: "/tmp/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    cache:
+      - name: modules
+        class: downloads
+        key: "modules-${{ hash_files('go.mod') }}"
+        paths: [/cache/modules]
+      - name: build
+        class: compiler
+        key: "build-${{ hash_files('go.mod') }}"
+        paths: [/cache/build]
+    steps:
+      # Nothing can be installed into the read-only image, so this unpacks the package below /tmp.
+      - id: gawk
+        run: |
+          mkdir -p /tmp/apt/lists/partial /tmp/apt/archives/partial /tmp/bin
+          o="-qq -o Dir::State::lists=/tmp/apt/lists -o Dir::Cache=/tmp/apt -o APT::Sandbox::User=root -o Debug::NoLocking=1"
+          apt-get $o update
+          apt-get $o -y --no-install-recommends --download-only install gawk
+          for deb in /tmp/apt/archives/*.deb; do dpkg-deb -x "$deb" /tmp/root; done
+          # The tests start gawk with an environment of their own, so its libraries are named in here.
+          printf '#!/bin/sh\nLD_LIBRARY_PATH=/tmp/root/usr/lib/x86_64-linux-gnu exec /tmp/root/usr/bin/gawk "$@"\n' > /tmp/bin/gawk
+          chmod +x /tmp/bin/gawk
+          gawk --version | head -1
+      - id: build
+        run: |
+          go vet ./...
+          go build -trimpath -ldflags "-s -w" -o awk .
+      - { id: test, run: go test ./... }
+      - id: package
+        run: scripts/package-unix.sh --target x86_64-unknown-linux-gnu --out dist
+        shell: bash
+    artifacts:
+      - name: skua-goawk-linux
+        paths: [dist/*.tar.gz, dist/*.tar.gz.sha256]
+        required: true
