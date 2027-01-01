@@ -34,4 +34,4 @@ with gawk on PATH. `scripts/package-unix.sh --target <triple> --out <dir> [--ver
 writes `skua-goawk-<version>-<target>.tar.gz` (`awk`, `LICENSE.txt`, `THIRD-PARTY.txt` with the
 Go standard library's license, `SHA256SUMS`) and its `.sha256`.
 
-CI: `.github/workflows/skua.yml` (Windows, macOS) and `.sentinel.yml` (Linux).
+CI: `.github/workflows/skua.yml` (macOS) and `.sentinel.yml` (Linux, Windows).
