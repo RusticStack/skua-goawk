@@ -48,3 +48,35 @@ jobs:
       - name: skua-goawk-linux
         paths: [dist/*.tar.gz, dist/*.tar.gz.sha256]
         required: true
+  windows:
+    runs_on: { os: windows, labels: [egress] }
+    resources: { cpu: 4, memory: "8GiB", disk: "20GiB" }
+    timeout: 30m
+    env:
+      GOMODCACHE: C:/cache/modules
+      GOCACHE: C:/cache/build
+    cache:
+      - name: modules-windows
+        class: downloads
+        key: "modules-windows-${{ hash_files('go.mod') }}"
+        paths: [/cache/modules]
+      - name: build-windows
+        class: compiler
+        key: "build-windows-${{ hash_files('go.mod') }}"
+        paths: [/cache/build]
+    steps:
+      - id: build
+        run: |
+          go version
+          go vet ./...
+          go build -trimpath -ldflags "-s -w" -o awk.exe .
+          "{0:n1} MB" -f ((Get-Item awk.exe).Length / 1MB)
+      # The interp tests also run each program through an external gawk; on Windows the command
+      # line mangles some of them (upstream skips those under windows-gawk), so they run goawk
+      # only. The other packages compare with Git for Windows' gawk.
+      - id: test
+        run: |
+          $env:PATH = "C:\Program Files\Git\usr\bin;$env:PATH"
+          gawk --version | Select-Object -First 1
+          go test ./interp -args -awk=
+          go test . ./internal/... ./lexer ./parser
